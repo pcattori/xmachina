@@ -22,7 +22,7 @@ const checks = series(s =>
     ),
 )
 
-test.fails("parallel binds the joined object once under its step name", () => {
+test("parallel binds the joined object once under its step name", () => {
   const { initial, states } = compile(checks).machine
   assert.equal(initial, "diff")
   const first = states[initial]
@@ -118,7 +118,7 @@ test("nested return exports just its final value", () => {
   })
 })
 
-test("validate dynamic names", () => {
+test("validate dynamic names and empty groups", () => {
   const atom = run(() => 1)
   assert.equal(compile(atom).machine.initial, "$result")
   assert.throws(() => compile(series(s => s.step("x.y", atom))), /Invalid name/)
@@ -127,4 +127,5 @@ test("validate dynamic names", () => {
     () => compile(series(s => s.step("tag", atom).step(dynamic, atom))),
     /Duplicate state/,
   )
+  assert.throws(() => compile(parallel({})), /Empty parallel/)
 })

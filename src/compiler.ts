@@ -80,8 +80,14 @@ export function compile<I, O>(workflow: Machine<I, O>) {
             : put(id + ".$yield", { kind: "return", assign: key, next })
         return put(id, { kind: "scope", next: sequence(node, id + ".", collect) })
       }
-      case "parallel":
-        throw new Error("Parallel compilation is not implemented")
+      case "parallel": {
+        if (!node.entries.length) throw new Error("Empty parallel group")
+        const join = put(id + ".$join", { kind: "join", assign: key, next })
+        const branches = node.entries.map(({ key, child }) =>
+          emit(child, id + "." + name(key), key, join),
+        )
+        return put(id, { kind: "fork", branches, join })
+      }
       case "match": {
         if (!node.cases.length) throw new Error("Empty match")
         const cases = Object.fromEntries(
