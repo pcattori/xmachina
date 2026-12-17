@@ -1,0 +1,15 @@
+{
+  "compilerOptions": {
+    "target": "ES2024",
+    "module": "NodeNext",
+    "strict": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "noUncheckedIndexedAccess": true,
+    "types": ["node"],
+    "skipLibCheck": true,
+    "paths": { "xmachina": ["./src/index.ts"], "xmachina/compiler": ["./src/compiler.ts"] }
+  },
+  "include": ["src/**/*.ts", "examples/**/*.ts", "test/**/*.ts", "vite.config.ts"]
+}

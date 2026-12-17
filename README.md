@@ -1,0 +1,70 @@
+# X Machina
+
+Compose typed agent workflows and compile them into serializable state machines.
+
+## Development
+
+Use Node 24+ and pnpm 12.23.0. Run `pnpm install --frozen-lockfile` to install dependencies.
+[Vite+](https://viteplus.dev/) tasks are defined in [vite.config.ts](vite.config.ts).
+Use `pnpm vp run` to list them, or `vp run` if you have the global CLI.
+
+| Command                 | What it does                                                     |
+| ----------------------- | ---------------------------------------------------------------- |
+| `pnpm vp run typecheck` | Run Vite+ type checks on the library, examples, tests and config |
+| `pnpm vp run check`     | Check formatting, lint rules and types                           |
+| `pnpm vp run build`     | Bundle ESM and declarations into `dist/`                         |
+| `pnpm vp run test`      | Type-check, build and run the Vitest suite                       |
+| `pnpm vp run pack`      | Build and create a local package tarball                         |
+
+Use [`xmachina`](src/index.ts) to author workflows and
+[`xmachina/compiler`](src/compiler.ts) to compile and inspect them.
+
+## Bind a value or return it
+
+```ts
+import { ask, run, series, type Machine } from "xmachina"
+
+const checks = series(s => s
+  .step("size", run(ctx => ctx.diff.length))
+  .return(ask(ctx => `Summarize this ${ctx.size}-character patch: ${ctx.diff}`)),
+) satisfies Machine<{ diff: string }>
+
+const workflow = series(s => s
+  .step("diff", run(async () => "example diff"))
+  .step("checks", checks)
+  .return(run(ctx => ctx.checks)),
+)
+```
+
+Each machine has a TypeScript contract `Machine<Input, Output>`. Use `InputOf<M>`
+and `OutputOf<M>` to inspect it. A machine accepting `unknown` can run in any
+context. A machine requiring `{ diff: string }` accepts additional fields.
+Extracted machines can use `satisfies Machine<Input>` to declare their requirements
+and infer the result. Inline machines inherit the surrounding context.
+
+- `run(fn)` contributes the awaited result. `ask(prompt)` contributes a string.
+  Use `ask(schema, prompt)` with a JSON Schema-compatible Zod schema for a
+  structured output and a schema on the agent state.
+- `series(s => ...)` runs the builder during construction. Each `.step(name, child)`
+  binds the child's output under a fresh key in a new sequence. With no explicit
+  return, the sequence exports its new fields. `.return(machine)` ends construction
+  of that sequence and exports only the selected machine's result.
+
+## Compilation
+
+```ts
+import { compile, successors } from "xmachina/compiler"
+
+const { machine, bindings } = compile(workflow)
+const initial = machine.states[machine.initial]
+if (initial) console.log(successors(initial))
+```
+
+`compile(workflow)` produces a version 3 JSON graph and an in-memory table of
+bindings. State IDs are global paths. Assignments are local names.
+Only builder callbacks run during construction.
+
+This is a compiler prototype. Execution, replay, bundling and model checking are
+out of scope. Input contracts are erased in JSON. Context is shallowly read-only.
+Use distinct literal names for keys. Dynamic strings
+lose type precision. Graph names allow letters, digits, underscores and hyphens.
