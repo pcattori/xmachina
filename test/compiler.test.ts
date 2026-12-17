@@ -180,3 +180,9 @@ test("validate dynamic names, empty groups and iteration limits", () => {
     /limit/,
   )
 })
+
+test("a loop without an initial value starts undefined", () => {
+  const poll = loop("poll", { limit: 2 })(poll => poll.return(poll.break()))
+  const initial = compile(poll).bindings.$result
+  assert.equal(initial?.(undefined as never), undefined)
+})

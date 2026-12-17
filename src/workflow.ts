@@ -137,10 +137,10 @@ interface Loop<I, K extends string, S> extends Series<I & Record<K, S>> {
   continue<C>(value?: (ctx: Readonly<C>) => S): Machine<C, Jump<K, "continue", S>>
 }
 
-export function loop<I, const K extends string, S>(
+export function loop<I, const K extends string, S = undefined>(
   // Written out (not aliased) so a bound label's error names the problem.
   label: K & (K extends Keys<I> ? { readonly "label is already bound": never } : unknown),
-  options: { initial: (ctx: Readonly<I>) => S; limit: number },
+  options: { initial?: (ctx: Readonly<I>) => S; limit: number },
 ): LoopKind<I, K, S> {
   const make = (body: (handle: never) => Machine<never>) => {
     const target = Symbol(label)
@@ -158,7 +158,7 @@ export function loop<I, const K extends string, S>(
         kind: "loop",
         variable: label,
         target,
-        fn: options.initial,
+        fn: options.initial ?? (() => undefined),
         maxIterations: options.limit,
         body: body(handle as never).node,
       },

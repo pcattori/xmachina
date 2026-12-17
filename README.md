@@ -82,8 +82,9 @@ sequence, pass the loop as the child and follow it with the body:
 
 The label names the runtime value, `ctx.attempt`. The builder variable `attempt`
 is a lexical handle. The initializer can read earlier steps. It runs once on
-entry. A continue targets the iteration check and skips the initializer.
-Exhausting the limit takes the failure edge. The limit counts body entries.
+entry. Without an initializer, the value starts as `undefined`. A continue
+targets the iteration check and skips the initializer. Exhausting the limit takes
+the failure edge. The limit counts body entries.
 
 - `handle.break(fn)` computes the result of that loop. `handle.break()` returns
   the current iteration value.

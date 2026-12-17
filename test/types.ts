@@ -186,6 +186,18 @@ const simple = loop(
 )
 type Simple = Expect<Equal<OutputOf<typeof simple>, number>>
 type Outer = Expect<Equal<OutputOf<typeof nested>["revision"], string | boolean>>
+// Without an initial value the label starts undefined
+const counter = loop("last", { limit: 3 })(last =>
+  last
+    .step("next")(run(ctx => (ctx.last ?? 0) + 1))
+    .return(
+      match(decide, {
+        yes: last.break(ctx => ctx.next),
+        no: last.continue(() => undefined),
+      }),
+    ),
+)
+type Counter = Expect<Equal<OutputOf<typeof counter>, number>>
 series(s =>
   s
     .step("diff")(diff)
