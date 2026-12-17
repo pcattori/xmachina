@@ -77,8 +77,16 @@ export function compile<I, O>(workflow: Machine<I, O>) {
             : put(id + ".$yield", { kind: "return", assign: key, next })
         return put(id, { kind: "scope", next: sequence(node, id + ".", collect) })
       }
-      case "match":
-        throw new Error("Match compilation is not implemented")
+      case "match": {
+        if (!node.cases.length) throw new Error("Empty match")
+        const cases = Object.fromEntries(
+          node.cases.map(({ key: label, child }) => [
+            label,
+            emit(child, id + "." + name(label), key, next),
+          ]),
+        )
+        return put(id, { kind: "match", binding: id, cases })
+      }
     }
   }
 

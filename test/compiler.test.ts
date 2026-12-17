@@ -31,7 +31,7 @@ test("reusing a named series gives each instance separate bindings and scope", (
   assert.equal(compile(scan).machine.initial, "length")
 })
 
-test.fails("match branches write plain results and compilation never runs callbacks", () => {
+test("match branches write plain results and compilation never runs callbacks", () => {
   const fail = (): string => {
     throw new Error("called while compiling")
   }
