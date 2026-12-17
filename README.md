@@ -22,7 +22,7 @@ Use [`xmachina`](src/index.ts) to author workflows and
 ## Bind a value or return it
 
 ```ts
-import { ask, run, series, type Machine } from "xmachina"
+import { ask, parallel, run, series, type Machine } from "xmachina"
 
 const checks = series(s => s
   .step("size", run(ctx => ctx.diff.length))
@@ -31,8 +31,11 @@ const checks = series(s => s
 
 const workflow = series(s => s
   .step("diff", run(async () => "example diff"))
-  .step("checks", checks)
-  .return(run(ctx => ctx.checks)),
+  .step("checks", parallel({
+    summary: checks,
+    tests: run(ctx => ({ passed: ctx.diff.length > 0 })),
+  }))
+  .return(run(ctx => ctx.checks.summary)),
 )
 ```
 
@@ -49,6 +52,8 @@ and infer the result. Inline machines inherit the surrounding context.
   binds the child's output under a fresh key in a new sequence. With no explicit
   return, the sequence exports its new fields. `.return(machine)` ends construction
   of that sequence and exports only the selected machine's result.
+- `parallel({ ... })` gives all children the same input. Siblings cannot read each
+  other's work. The join collects their outputs into one object.
 - `match(selector, cases)` checks a finite string union against the case keys.
   The chosen branch supplies its value directly. The graph retains the labels.
   For data-dependent narrowing downstream, have the branches return tagged values.

@@ -6,7 +6,8 @@ export type State =
   | { kind: "ask"; assign: string; binding: string; output: unknown; next: string }
   | { kind: "match"; binding: string; cases: Record<string, string> }
   | { kind: "return"; assign: string; next: string }
-  | { kind: "collect"; assign: string; next: string }
+  | { kind: "fork"; branches: string[]; join: string }
+  | { kind: "join" | "collect"; assign: string; next: string }
   | { kind: "scope"; next: string }
   | { kind: "done" }
 
@@ -20,6 +21,8 @@ export function successors(state: State): string[] {
   switch (state.kind) {
     case "match":
       return Object.values(state.cases)
+    case "fork":
+      return state.branches
     case "done":
       return []
     default:
@@ -77,6 +80,8 @@ export function compile<I, O>(workflow: Machine<I, O>) {
             : put(id + ".$yield", { kind: "return", assign: key, next })
         return put(id, { kind: "scope", next: sequence(node, id + ".", collect) })
       }
+      case "parallel":
+        throw new Error("Parallel compilation is not implemented")
       case "match": {
         if (!node.cases.length) throw new Error("Empty match")
         const cases = Object.fromEntries(

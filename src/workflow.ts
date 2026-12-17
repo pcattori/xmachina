@@ -15,7 +15,7 @@ type Entry = { key: string; child: Node }
 export type Node =
   | { kind: "run"; fn: Binding }
   | { kind: "ask"; fn: Binding; schema?: z.ZodType }
-  | { kind: "series"; entries: readonly Entry[] }
+  | { kind: "series" | "parallel"; entries: readonly Entry[] }
   | { kind: "return"; entries: readonly Entry[]; result: Node }
   | { kind: "match"; fn: Binding; cases: readonly Entry[] }
 
@@ -36,6 +36,14 @@ export function ask(arg: z.ZodType | Binding, prompt?: Binding): Machine<never> 
 
 function entries(children: Record<string, Machine<never>>): Entry[] {
   return Object.entries(children).map(([key, child]) => ({ key, child: child.node }))
+}
+
+// Contextual typing supplies the same input to every child. Reverse mapping
+// keeps the output of each child under its own key.
+export function parallel<I, O extends Record<string, unknown>>(children: {
+  [K in keyof O]: Machine<I, O[K]>
+}): Machine<I, O> {
+  return { node: { kind: "parallel", entries: entries(children) } }
 }
 
 type Keys<T> = T extends unknown ? keyof T : never

@@ -1,4 +1,13 @@
-import { ask, match, run, series, type Machine, type InputOf, type OutputOf } from "xmachina"
+import {
+  ask,
+  match,
+  parallel,
+  run,
+  series,
+  type Machine,
+  type InputOf,
+  type OutputOf,
+} from "xmachina"
 
 type Equal<A, B> =
   (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false
@@ -26,6 +35,61 @@ type Required = Expect<Equal<InputOf<typeof scan>, Patch>>
 type OnlyContributions = Expect<
   Equal<View<OutputOf<typeof scan>>, { size: number; summary: string }>
 >
+const independent = parallel({
+  tests: run(({ diff }) => diff.length),
+  security: ask(({ diff }) => diff.toUpperCase()),
+}) satisfies Machine<Patch>
+type Inferred = Expect<Equal<OutputOf<typeof independent>, { tests: number; security: string }>>
+
+const long = series(s =>
+  s
+    .step("diff", diff)
+    .step("scan", scan)
+    .step("checks", independent)
+    .step(
+      "one",
+      run(({ scan }) => scan.size),
+    )
+    .step(
+      "two",
+      run(({ one }) => one.toFixed()),
+    )
+    .step(
+      "three",
+      run(({ two }) => two.trim()),
+    )
+    .step(
+      "four",
+      run(({ three, checks }) => three + checks.security),
+    )
+    .step(
+      "five",
+      run(({ four, diff }) => four.length + diff.length),
+    ),
+)
+type Long = Expect<Equal<OutputOf<typeof long>["five"], number>>
+
+const wide = series(s =>
+  s
+    .step("diff", diff)
+    .step(
+      "wide",
+      parallel({
+        a: run(({ diff }) => diff.trim()),
+        b: run(({ diff }) => diff.length),
+        c: ask(({ diff }) => diff),
+        d: scan,
+        e: run(({ diff }) => Boolean(diff)),
+        f: independent,
+      }),
+    )
+    .step(
+      "report",
+      run(({ wide }) => wide.d.summary + wide.b.toFixed() + wide.f.security),
+    ),
+)
+type Wide = Expect<Equal<OutputOf<typeof wide>["report"], string>>
+
 // @ts-expect-error missing required input
 series(s => s.step("scan", scan))
 series(s =>
@@ -55,6 +119,27 @@ series(s =>
       run(() => 1),
     ),
 )
+series(s =>
+  s
+    .step("diff", diff)
+    .step(
+      "checks",
+      parallel({
+        left: run(ctx => ctx.diff.length),
+        // @ts-expect-error no sibling access
+        right: ask(ctx => ctx.left.toString()),
+      }),
+    )
+    .step(
+      "count",
+      run(ctx => {
+        // @ts-expect-error prior keys are read-only
+        ctx.diff = "bad"
+        return ctx.diff.length
+      }),
+    ),
+)
+
 const choose = series(s =>
   s
     .step("diff", diff)
@@ -99,5 +184,9 @@ const inline = series(s =>
 type Private = Expect<Equal<OutputOf<typeof inline>, string>>
 // @ts-expect-error return ends a series
 series(s => s.return(diff).step("x", diff))
+// @ts-expect-error the parallel branch requires diff
+series(s => s.step("wrapped", parallel({ scan })))
+// @ts-expect-error no implicit access to a later key in a parallel atom
+series(s => s.step("wrapped", parallel({ a: run(ctx => ctx.missing) })))
 const annotated = run(({ diff }: Patch) => diff.length)
 type Annotated = Expect<Equal<InputOf<typeof annotated>, Patch>>

@@ -1,6 +1,7 @@
 export {
   ask,
   match,
+  parallel,
   run,
   series,
   type InputOf,

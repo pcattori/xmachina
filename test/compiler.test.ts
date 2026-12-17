@@ -1,7 +1,43 @@
 import { test } from "vite-plus/test"
 import assert from "node:assert/strict"
-import { ask, match, run, series, type Machine } from "xmachina"
+import { ask, match, parallel, run, series, type Machine } from "xmachina"
 import { compile } from "xmachina/compiler"
+
+const checks = series(s =>
+  s
+    .step(
+      "diff",
+      run(async () => "example diff"),
+    )
+    .step(
+      "checks",
+      parallel({
+        security: ask(ctx => `Audit this patch: ${ctx.diff}`),
+        tests: run(ctx => ({ passed: ctx.diff.length > 0 })),
+      }),
+    )
+    .step(
+      "revision",
+      ask(ctx => ctx.checks.security),
+    ),
+)
+
+test.fails("parallel binds the joined object once under its step name", () => {
+  const { initial, states } = compile(checks).machine
+  assert.equal(initial, "diff")
+  const first = states[initial]
+  assert.ok(first?.kind === "run")
+  const fork = states[first.next]
+  assert.ok(fork?.kind === "fork")
+  assert.deepEqual(fork.branches, ["checks.security", "checks.tests"])
+  for (const branch of fork.branches) {
+    const child = states[branch]
+    assert.ok(child?.kind === "ask" || child?.kind === "run")
+    assert.equal(child.assign, branch.split(".")[1])
+    assert.equal(child.next, fork.join)
+  }
+  assert.deepEqual(states[fork.join], { kind: "join", assign: "checks", next: "revision" })
+})
 
 test("reusing a named series gives each instance separate bindings and scope", () => {
   const scan = series(s =>
