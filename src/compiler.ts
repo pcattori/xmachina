@@ -135,7 +135,7 @@ export function compile<I, O>(workflow: Machine<I, O>) {
       }
       case "loop": {
         if (!Number.isSafeInteger(node.maxIterations) || node.maxIterations < 1) {
-          throw new Error("maxIterations must be a positive integer")
+          throw new Error("limit must be a positive integer")
         }
         const check = id + ".$check"
         const exhausted = put(id + ".$exhausted", { kind: "failed" })

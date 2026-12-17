@@ -78,18 +78,51 @@ export function match<I, const V extends string, R extends Record<V, unknown>>(
   return { node: { kind: "match", fn: select, cases: entries(cases) } }
 }
 
+// A loop's second stage. The brand lets `.step(name)` tell it from a machine.
+const loopTag: unique symbol = Symbol("loop")
+type LoopBody<I, K extends string, S, R> = (
+  handle: Loop<I, K, NoInfer<S>>,
+) => Machine<I & Record<K, NoInfer<S>>, R>
+interface LoopKind<I, K extends string, S> {
+  <R extends Transfer>(body: LoopBody<I, K, S, R>): Machine<I, LoopResult<K, R>>
+  readonly [loopTag]: { label: K; value: S }
+}
+
+// `.step(name)` takes a machine or a loop kind. Writing the parameter as
+// `Child<C> | A` (not just `A`) gives `loop(...)` and inline machines a concrete
+// contextual type, so they see the sequence so far. `Child` leaves the label and
+// value out so they come only from the loop's own arguments.
+type Child<C> = { readonly [loopTag]: unknown; (body: never): Machine<C> } | Machine<C, unknown>
+type Bind<I, O, E, K extends string, R> = Series<
+  I,
+  O & Record<K, Exclude<R, Transfer>>,
+  E | Extract<R, Transfer>
+>
+type Stage<I, O, E, K extends string, A> = A extends {
+  readonly [loopTag]: { label: infer L extends string; value: infer S }
+}
+  ? <R extends Transfer>(body: LoopBody<I & O, L, S, R>) => Bind<I, O, E, K, LoopResult<L, R>>
+  : A extends Machine<never, infer R>
+    ? Bind<I, O, E, K, R>
+    : never
+
 export interface Series<I, O = {}, Escapes = never> extends Machine<I, O | Escapes> {
-  step<const K extends string, R>(
+  step<const K extends string>(
     key: Fresh<I & O, K>,
-    child: Machine<I & O, R>,
-  ): Series<I, O & Record<K, Exclude<R, Transfer>>, Escapes | Extract<R, Transfer>>
+  ): <A extends Child<I & O>>(child: Child<I & O> | A) => Stage<I, O, Escapes, K, A>
   return<R>(result: Machine<I & O, R>): Machine<I, R | Escapes>
 }
 
 function build<I, O = {}, Escapes = never>(items: readonly Entry[]): Series<I, O, Escapes> {
+  const append = (key: string, child: Machine<never>) =>
+    build([...items, { key, child: child.node }])
   return {
     node: { kind: "series", entries: items },
-    step: (key, child) => build([...items, { key, child: child.node }]),
+    step: (key: string) =>
+      ((child: Machine<never> | ((body: unknown) => Machine<never>)) =>
+        typeof child === "function"
+          ? (body: unknown) => append(key, child(body))
+          : append(key, child)) as never,
     return: result => ({ node: { kind: "return", entries: items, result: result.node } }),
   }
 }
@@ -104,29 +137,32 @@ interface Loop<I, K extends string, S> extends Series<I & Record<K, S>> {
   continue<C>(value?: (ctx: Readonly<C>) => S): Machine<C, Jump<K, "continue", S>>
 }
 
-export function loop<I, const K extends string, S, R extends Transfer>(
-  variable: Fresh<I, K>,
-  options: { initial: (ctx: Readonly<I>) => S; maxIterations: number },
-  body: (handle: Loop<I, K, NoInfer<S>>) => Machine<I & Record<K, NoInfer<S>>, R>,
-): Machine<I, LoopResult<K, R>> {
-  const target = Symbol(variable)
-  const current = (ctx: Record<K, S>) => ctx[variable]
-  function jump(kind: "break" | "continue", fn: Binding = current) {
-    return { node: { kind, target, fn } }
+export function loop<I, const K extends string, S = undefined>(
+  // Written out (not aliased) so a bound label's error names the problem.
+  label: K & (K extends Keys<I> ? { readonly "label is already bound": never } : unknown),
+  options: { initial?: (ctx: Readonly<I>) => S; limit: number },
+): LoopKind<I, K, S> {
+  const make = (body: (handle: never) => Machine<never>) => {
+    const target = Symbol(label)
+    const current = (ctx: Record<K, S>) => ctx[label]
+    function jump(kind: "break" | "continue", fn: Binding = current) {
+      return { node: { kind, target, fn } }
+    }
+    const handle = {
+      ...build([]),
+      break: (fn?: Binding) => jump("break", fn),
+      continue: (fn?: Binding) => jump("continue", fn),
+    }
+    return {
+      node: {
+        kind: "loop",
+        variable: label,
+        target,
+        fn: options.initial ?? (() => undefined),
+        maxIterations: options.limit,
+        body: body(handle as never).node,
+      },
+    }
   }
-  const handle = {
-    ...build<I & Record<K, S>>([]),
-    break: (fn?: Binding) => jump("break", fn),
-    continue: (fn?: Binding) => jump("continue", fn),
-  } as Loop<I, K, S>
-  return {
-    node: {
-      kind: "loop",
-      variable,
-      target,
-      fn: options.initial,
-      maxIterations: options.maxIterations,
-      body: body(handle).node,
-    },
-  }
+  return Object.assign(make, { [loopTag]: null }) as never
 }

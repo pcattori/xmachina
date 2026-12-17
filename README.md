@@ -28,18 +28,22 @@ Review the snapshot diff after running the demo.
 ```ts
 import { ask, parallel, run, series, type Machine } from "xmachina"
 
-const checks = series(s => s
-  .step("size", run(ctx => ctx.diff.length))
-  .return(ask(ctx => `Summarize this ${ctx.size}-character patch: ${ctx.diff}`)),
+const checks = series(s =>
+  s
+    .step("size")(run(ctx => ctx.diff.length))
+    .return(ask(ctx => `Summarize this ${ctx.size}-character patch: ${ctx.diff}`)),
 ) satisfies Machine<{ diff: string }>
 
-const workflow = series(s => s
-  .step("diff", run(async () => "example diff"))
-  .step("checks", parallel({
-    summary: checks,
-    tests: run(ctx => ({ passed: ctx.diff.length > 0 })),
-  }))
-  .return(run(ctx => ctx.checks.summary)),
+const workflow = series(s =>
+  s
+    .step("diff")(run(async () => "example diff"))
+    .step("checks")(
+      parallel({
+        summary: checks,
+        tests: run(ctx => ({ passed: ctx.diff.length > 0 })),
+      }),
+    )
+    .return(run(ctx => ctx.checks.summary)),
 )
 ```
 
@@ -52,7 +56,7 @@ and infer the result. Inline machines inherit the surrounding context.
 - `run(fn)` contributes the awaited result. `ask(prompt)` contributes a string.
   Use `ask(schema, prompt)` with a JSON Schema-compatible Zod schema for a
   structured output and a schema on the agent state.
-- `series(s => ...)` runs the builder during construction. Each `.step(name, child)`
+- `series(s => ...)` runs the builder during construction. Each `.step(name)(child)`
   binds the child's output under a fresh key in a new sequence. With no explicit
   return, the sequence exports its new fields. `.return(machine)` ends construction
   of that sequence and exports only the selected machine's result.
@@ -67,22 +71,27 @@ and infer the result. Inline machines inherit the surrounding context.
 ```ts
 import { loop, match, run } from "xmachina"
 
-const retry = loop("attempt", {
-  initial: () => 1,
-  maxIterations: 3,
-}, attempt => attempt
-  .step("ok", run(ctx => ctx.attempt >= 2))
-  .return(match(ctx => (ctx.ok ? "done" : "retry"), {
-    done: attempt.break(),
-    retry: attempt.continue(ctx => ctx.attempt + 1),
-  })),
+const retry = loop("attempt", { initial: () => 1, limit: 3 })(attempt =>
+  attempt
+    .step("ok")(run(ctx => ctx.attempt >= 2))
+    .return(
+      match(ctx => (ctx.ok ? "done" : "retry"), {
+        done: attempt.break(),
+        retry: attempt.continue(ctx => ctx.attempt + 1),
+      }),
+    ),
 )
 ```
 
-The builder variable `attempt` is a lexical handle. The runtime value is
-`ctx.attempt`. The initializer can read earlier steps. It runs once on entry.
-A continue targets the iteration check and skips the initializer. Exhausting the
-limit takes the failure edge. The limit counts body entries.
+`loop(label, { initial, limit })` takes the loop body in a second call. Inside a
+sequence, pass the loop as the child and follow it with the body:
+`.step("result")(loop("attempt", { ... }))(attempt => ...)`.
+
+The label names the runtime value, `ctx.attempt`. The builder variable `attempt`
+is a lexical handle. The initializer can read earlier steps. It runs once on
+entry. Without an initializer, the value starts as `undefined`. A continue
+targets the iteration check and skips the initializer. Exhausting the limit takes
+the failure edge. The limit counts body entries.
 
 - `handle.break(fn)` computes the result of that loop. `handle.break()` returns
   the current iteration value.
@@ -114,5 +123,5 @@ Connectivity alone cannot establish which paths actual data will take.
 
 This is a compiler prototype. Execution, replay, bundling and model checking are
 out of scope. Input contracts are erased in JSON. Context is shallowly read-only.
-Use distinct literal names for keys and active loop variables. Dynamic strings
+Use distinct literal names for keys and active loop labels. Dynamic strings
 lose type precision. Graph names allow letters, digits, underscores and hyphens.
