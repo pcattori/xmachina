@@ -12,7 +12,7 @@ export const review = series(s =>
         tests: run(ctx => ({ passed: ctx.diff.length > 0 })),
       }),
     )
-    .step("revision")(loop("draft", { initial: ctx => ctx.diff, maxIterations: 3 }))(draft =>
+    .step("revision")(loop("draft", { initial: ctx => ctx.diff, limit: 3 }))(draft =>
       draft
         .step("review")(
           ask(

@@ -5,9 +5,9 @@ type Outcome = "passed" | "flaky" | "revise" | "abort"
 export const nested = series(s =>
   s
     .step("draft")(run(() => "first draft"))
-    .step("revision")(loop("current", { initial: ctx => ctx.draft, maxIterations: 3 }))(current =>
+    .step("revision")(loop("current", { initial: ctx => ctx.draft, limit: 3 }))(current =>
       current
-        .step("validation")(loop("attempt", { initial: () => 0, maxIterations: 5 }))(attempt =>
+        .step("validation")(loop("attempt", { initial: () => 0, limit: 5 }))(attempt =>
           attempt
             .step("status")(
               run((ctx): Outcome => (ctx.current.length > ctx.attempt ? "passed" : "flaky")),

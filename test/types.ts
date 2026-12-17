@@ -158,7 +158,7 @@ match(decide, { yes: diff, no: diff, typo: diff })
 // @ts-expect-error unbounded decision
 match((): string => "yes", { yes: diff })
 
-const settings = { initial: () => 0, maxIterations: 3 }
+const settings = { initial: () => 0, limit: 3 }
 // @ts-expect-error cannot fall through
 loop("count", settings)(count => count.step("result")(diff))
 loop(

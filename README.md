@@ -67,7 +67,7 @@ and infer the result. Inline machines inherit the surrounding context.
 ```ts
 import { loop, match, run } from "xmachina"
 
-const retry = loop("attempt", { initial: () => 1, maxIterations: 3 })(attempt => attempt
+const retry = loop("attempt", { initial: () => 1, limit: 3 })(attempt => attempt
   .step("ok")(run(ctx => ctx.attempt >= 2))
   .return(match(ctx => (ctx.ok ? "done" : "retry"), {
     done: attempt.break(),
@@ -76,8 +76,8 @@ const retry = loop("attempt", { initial: () => 1, maxIterations: 3 })(attempt =>
 )
 ```
 
-`loop(label, { initial, maxIterations })` takes the loop body in a second call.
-Inside a sequence, pass the loop as the child and follow it with the body:
+`loop(label, { initial, limit })` takes the loop body in a second call. Inside a
+sequence, pass the loop as the child and follow it with the body:
 `.step("result")(loop("attempt", { ... }))(attempt => ...)`.
 
 The label names the runtime value, `ctx.attempt`. The builder variable `attempt`
