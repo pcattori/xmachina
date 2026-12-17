@@ -3,7 +3,7 @@ import assert from "node:assert/strict"
 import { run, series, type Machine } from "xmachina"
 import { compile } from "xmachina/compiler"
 
-test.fails("reusing a named series gives each instance separate bindings and scope", () => {
+test("reusing a named series gives each instance separate bindings and scope", () => {
   const scan = series(s =>
     s.step(
       "length",
@@ -31,7 +31,7 @@ test.fails("reusing a named series gives each instance separate bindings and sco
   assert.equal(compile(scan).machine.initial, "length")
 })
 
-test.fails("nested return exports just its final value", () => {
+test("nested return exports just its final value", () => {
   const workflow = series(s =>
     s.step(
       "part",
@@ -55,7 +55,7 @@ test.fails("nested return exports just its final value", () => {
   })
 })
 
-test.fails("validate dynamic names", () => {
+test("validate dynamic names", () => {
   const atom = run(() => 1)
   assert.equal(compile(atom).machine.initial, "$result")
   assert.throws(() => compile(series(s => s.step("x.y", atom))), /Invalid name/)
