@@ -67,10 +67,7 @@ and infer the result. Inline machines inherit the surrounding context.
 ```ts
 import { loop, match, run } from "xmachina"
 
-const retry = loop("attempt", {
-  initial: () => 1,
-  maxIterations: 3,
-}, attempt => attempt
+const retry = loop("attempt", { initial: () => 1, maxIterations: 3 })(attempt => attempt
   .step("ok")(run(ctx => ctx.attempt >= 2))
   .return(match(ctx => (ctx.ok ? "done" : "retry"), {
     done: attempt.break(),
@@ -79,10 +76,14 @@ const retry = loop("attempt", {
 )
 ```
 
-The builder variable `attempt` is a lexical handle. The runtime value is
-`ctx.attempt`. The initializer can read earlier steps. It runs once on entry.
-A continue targets the iteration check and skips the initializer. Exhausting the
-limit takes the failure edge. The limit counts body entries.
+`loop(label, { initial, maxIterations })` takes the loop body in a second call.
+Inside a sequence, pass the loop as the child and follow it with the body:
+`.step("result")(loop("attempt", { ... }))(attempt => ...)`.
+
+The label names the runtime value, `ctx.attempt`. The builder variable `attempt`
+is a lexical handle. The initializer can read earlier steps. It runs once on
+entry. A continue targets the iteration check and skips the initializer.
+Exhausting the limit takes the failure edge. The limit counts body entries.
 
 - `handle.break(fn)` computes the result of that loop. `handle.break()` returns
   the current iteration value.
@@ -114,5 +115,5 @@ Connectivity alone cannot establish which paths actual data will take.
 
 This is a compiler prototype. Execution, replay, bundling and model checking are
 out of scope. Input contracts are erased in JSON. Context is shallowly read-only.
-Use distinct literal names for keys and active loop variables. Dynamic strings
+Use distinct literal names for keys and active loop labels. Dynamic strings
 lose type precision. Graph names allow letters, digits, underscores and hyphens.

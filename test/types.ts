@@ -160,8 +160,11 @@ match((): string => "yes", { yes: diff })
 
 const settings = { initial: () => 0, maxIterations: 3 }
 // @ts-expect-error cannot fall through
-loop("count", settings, count => count.step("result")(diff))
-loop("count", settings, count =>
+loop("count", settings)(count => count.step("result")(diff))
+loop(
+  "count",
+  settings,
+)(count =>
   count.return(
     match(decide, {
       yes: count.break(),
@@ -170,7 +173,10 @@ loop("count", settings, count =>
     }),
   ),
 )
-const simple = loop("count", settings, count =>
+const simple = loop(
+  "count",
+  settings,
+)(count =>
   count.return(
     match(decide, {
       yes: count.break(),
@@ -180,7 +186,13 @@ const simple = loop("count", settings, count =>
 )
 type Simple = Expect<Equal<OutputOf<typeof simple>, number>>
 type Outer = Expect<Equal<OutputOf<typeof nested>["revision"], string | boolean>>
-// @ts-expect-error a step binds a machine
+series(s =>
+  s
+    .step("diff")(diff)
+    // @ts-expect-error a label must be fresh
+    .step("again")(loop("diff", settings))(again => again.return(again.break())),
+)
+// @ts-expect-error a step binds a machine or a loop
 series(s => s.step("x")(42))
 const inline = series(s =>
   s

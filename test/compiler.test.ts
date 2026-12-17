@@ -87,7 +87,7 @@ test("each handle targets its defining loop even across another loop", () => {
 })
 
 test("a jump cannot bypass a parallel join", () => {
-  const invalid = loop("attempt", { initial: () => 0, maxIterations: 2 }, attempt =>
+  const invalid = loop("attempt", { initial: () => 0, maxIterations: 2 })(attempt =>
     attempt
       .step("group")(parallel({ a: attempt.continue(), b: run(() => 0) }))
       .return(attempt.break()),
@@ -141,7 +141,7 @@ test("match branches write plain results and compilation never runs callbacks", 
     assert.equal(child.assign, "route")
     assert.equal(child.next, "$return")
   }
-  const lazy = loop("seed", { initial: fail, maxIterations: 1 }, seed => seed.return(seed.break()))
+  const lazy = loop("seed", { initial: fail, maxIterations: 1 })(seed => seed.return(seed.break()))
   assert.equal(compile(lazy).bindings.$result, fail)
 })
 
@@ -176,7 +176,7 @@ test("validate dynamic names, empty groups and iteration limits", () => {
   )
   assert.throws(() => compile(parallel({})), /Empty parallel/)
   assert.throws(
-    () => compile(loop("try", { initial: () => 0, maxIterations: 0 }, t => t.return(t.break()))),
+    () => compile(loop("try", { initial: () => 0, maxIterations: 0 })(t => t.return(t.break()))),
     /maxIterations/,
   )
 })
