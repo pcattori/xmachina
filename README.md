@@ -28,18 +28,22 @@ Review the snapshot diff after running the demo.
 ```ts
 import { ask, parallel, run, series, type Machine } from "xmachina"
 
-const checks = series(s => s
-  .step("size")(run(ctx => ctx.diff.length))
-  .return(ask(ctx => `Summarize this ${ctx.size}-character patch: ${ctx.diff}`)),
+const checks = series(s =>
+  s
+    .step("size")(run(ctx => ctx.diff.length))
+    .return(ask(ctx => `Summarize this ${ctx.size}-character patch: ${ctx.diff}`)),
 ) satisfies Machine<{ diff: string }>
 
-const workflow = series(s => s
-  .step("diff")(run(async () => "example diff"))
-  .step("checks")(parallel({
-    summary: checks,
-    tests: run(ctx => ({ passed: ctx.diff.length > 0 })),
-  }))
-  .return(run(ctx => ctx.checks.summary)),
+const workflow = series(s =>
+  s
+    .step("diff")(run(async () => "example diff"))
+    .step("checks")(
+      parallel({
+        summary: checks,
+        tests: run(ctx => ({ passed: ctx.diff.length > 0 })),
+      }),
+    )
+    .return(run(ctx => ctx.checks.summary)),
 )
 ```
 
@@ -67,12 +71,15 @@ and infer the result. Inline machines inherit the surrounding context.
 ```ts
 import { loop, match, run } from "xmachina"
 
-const retry = loop("attempt", { initial: () => 1, limit: 3 })(attempt => attempt
-  .step("ok")(run(ctx => ctx.attempt >= 2))
-  .return(match(ctx => (ctx.ok ? "done" : "retry"), {
-    done: attempt.break(),
-    retry: attempt.continue(ctx => ctx.attempt + 1),
-  })),
+const retry = loop("attempt", { initial: () => 1, limit: 3 })(attempt =>
+  attempt
+    .step("ok")(run(ctx => ctx.attempt >= 2))
+    .return(
+      match(ctx => (ctx.ok ? "done" : "retry"), {
+        done: attempt.break(),
+        retry: attempt.continue(ctx => ctx.attempt + 1),
+      }),
+    ),
 )
 ```
 

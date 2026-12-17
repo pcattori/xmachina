@@ -13,7 +13,6 @@ export default defineConfig({
     semi: false,
     arrowParens: "avoid",
     ignorePatterns: ["examples/machine.json"],
-    overrides: [{ files: ["README.md"], options: { embeddedLanguageFormatting: "off" } }],
   },
   lint: {
     options: { typeAware: true, typeCheck: true },
