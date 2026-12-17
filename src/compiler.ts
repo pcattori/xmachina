@@ -4,6 +4,7 @@ import type { Binding, Machine, Node } from "./workflow.js"
 export type State =
   | { kind: "run"; assign: string; binding: string; next: string }
   | { kind: "ask"; assign: string; binding: string; output: unknown; next: string }
+  | { kind: "match"; binding: string; cases: Record<string, string> }
   | { kind: "return"; assign: string; next: string }
   | { kind: "collect"; assign: string; next: string }
   | { kind: "scope"; next: string }
@@ -17,6 +18,8 @@ export interface CompiledMachine {
 
 export function successors(state: State): string[] {
   switch (state.kind) {
+    case "match":
+      return Object.values(state.cases)
     case "done":
       return []
     default:
@@ -74,6 +77,8 @@ export function compile<I, O>(workflow: Machine<I, O>) {
             : put(id + ".$yield", { kind: "return", assign: key, next })
         return put(id, { kind: "scope", next: sequence(node, id + ".", collect) })
       }
+      case "match":
+        throw new Error("Match compilation is not implemented")
     }
   }
 

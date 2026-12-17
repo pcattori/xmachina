@@ -1,4 +1,4 @@
-import { ask, run, series, type Machine, type InputOf, type OutputOf } from "xmachina"
+import { ask, match, run, series, type Machine, type InputOf, type OutputOf } from "xmachina"
 
 type Equal<A, B> =
   (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false
@@ -55,6 +55,35 @@ series(s =>
       run(() => 1),
     ),
 )
+const choose = series(s =>
+  s
+    .step("diff", diff)
+    .step(
+      "size",
+      match(ctx => (ctx.diff.length ? "large" : "empty"), {
+        large: run(ctx => ctx.diff.length),
+        empty: ask(() => "reason"),
+      }),
+    )
+    .step(
+      "report",
+      run(ctx => {
+        // @ts-expect-error raw result requires narrowing
+        ctx.size.trim()
+        return typeof ctx.size === "number" ? ctx.size.toFixed() : ctx.size.trim()
+      }),
+    ),
+)
+type Report = Expect<Equal<OutputOf<typeof choose>["report"], string>>
+type Size = Expect<Equal<OutputOf<typeof choose>["size"], number | string>>
+const decide = (): "yes" | "no" => "yes"
+// @ts-expect-error missing case
+match(decide, { yes: diff })
+// @ts-expect-error extra case
+match(decide, { yes: diff, no: diff, typo: diff })
+// @ts-expect-error unbounded decision
+match((): string => "yes", { yes: diff })
+
 const inline = series(s =>
   s.step("diff", diff).return(
     series(s =>

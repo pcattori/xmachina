@@ -1,6 +1,6 @@
 import { test } from "vite-plus/test"
 import assert from "node:assert/strict"
-import { run, series, type Machine } from "xmachina"
+import { ask, match, run, series, type Machine } from "xmachina"
 import { compile } from "xmachina/compiler"
 
 test("reusing a named series gives each instance separate bindings and scope", () => {
@@ -29,6 +29,33 @@ test("reusing a named series gives each instance separate bindings and scope", (
   assert.equal(typeof bindings["a.length"], "function")
   assert.equal(bindings["a.length"], bindings["b.length"])
   assert.equal(compile(scan).machine.initial, "length")
+})
+
+test.fails("match branches write plain results and compilation never runs callbacks", () => {
+  const fail = (): string => {
+    throw new Error("called while compiling")
+  }
+  const routed = series(s =>
+    s
+      .step("diff", run(fail))
+      .step(
+        "route",
+        match(
+          (): "a" | "b" => {
+            throw new Error("ran classifier")
+          },
+          { a: run(fail), b: ask(fail) },
+        ),
+      )
+      .return(run(ctx => ctx.route.trim())),
+  )
+  const { states } = compile(routed).machine
+  for (const key of ["route.a", "route.b"]) {
+    const child = states[key]
+    assert.ok(child?.kind === "ask" || child?.kind === "run")
+    assert.equal(child.assign, "route")
+    assert.equal(child.next, "$return")
+  }
 })
 
 test("nested return exports just its final value", () => {

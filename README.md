@@ -49,6 +49,9 @@ and infer the result. Inline machines inherit the surrounding context.
   binds the child's output under a fresh key in a new sequence. With no explicit
   return, the sequence exports its new fields. `.return(machine)` ends construction
   of that sequence and exports only the selected machine's result.
+- `match(selector, cases)` checks a finite string union against the case keys.
+  The chosen branch supplies its value directly. The graph retains the labels.
+  For data-dependent narrowing downstream, have the branches return tagged values.
 
 ## Compilation
 

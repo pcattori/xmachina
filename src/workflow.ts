@@ -17,6 +17,7 @@ export type Node =
   | { kind: "ask"; fn: Binding; schema?: z.ZodType }
   | { kind: "series"; entries: readonly Entry[] }
   | { kind: "return"; entries: readonly Entry[]; result: Node }
+  | { kind: "match"; fn: Binding; cases: readonly Entry[] }
 
 export function run<I, R>(fn: (ctx: Readonly<I>) => R): Machine<I, Awaited<R>> {
   return { node: { kind: "run", fn } }
@@ -33,8 +34,24 @@ export function ask(arg: z.ZodType | Binding, prompt?: Binding): Machine<never> 
     : { node: { kind: "ask", schema: arg, fn: prompt! } }
 }
 
+function entries(children: Record<string, Machine<never>>): Entry[] {
+  return Object.entries(children).map(([key, child]) => ({ key, child: child.node }))
+}
+
 type Keys<T> = T extends unknown ? keyof T : never
 type Fresh<C, K extends string> = K & (K extends Keys<C> ? never : unknown)
+
+export function match<I, const V extends string, R extends Record<V, unknown>>(
+  select: (ctx: Readonly<I>) => V,
+  cases: { [P in keyof R | V]: Machine<NoInfer<I>, R[P]> },
+  ..._errors: string extends V
+    ? [finiteSelectorRequired: never]
+    : Exclude<keyof R, V> extends never
+      ? []
+      : [unexpectedCase: never]
+): Machine<I, R[V]> {
+  return { node: { kind: "match", fn: select, cases: entries(cases) } }
+}
 
 export interface Series<I, O = {}> extends Machine<I, O> {
   step<const K extends string, R>(
