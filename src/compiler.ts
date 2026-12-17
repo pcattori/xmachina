@@ -119,7 +119,7 @@ export function compile<I, O>(workflow: Machine<I, O>) {
         if (!node.entries.length) throw new Error("Empty parallel group")
         const join = put(id + ".$join", { kind: "join", assign: key, next: onward() })
         const branches = node.entries.map(({ key, child }) =>
-          emit(child, id + "." + name(key), key, join),
+          emit(child, id + "." + name(key), key, join, targets),
         )
         return put(id, { kind: "fork", branches, join })
       }
@@ -133,10 +133,39 @@ export function compile<I, O>(workflow: Machine<I, O>) {
         )
         return put(id, { kind: "match", binding: id, cases })
       }
-      case "loop":
+      case "loop": {
+        if (!Number.isSafeInteger(node.maxIterations) || node.maxIterations < 1) {
+          throw new Error("maxIterations must be a positive integer")
+        }
+        const check = id + ".$check"
+        const exhausted = put(id + ".$exhausted", { kind: "failed" })
+        const inner = new Map([[node.target, { id, check, after: next }]])
+        const child = sequence(node.body, id + ".", undefined, inner)
+        // Continue goes through the budget check, bypassing the initializer.
+        put(check, {
+          kind: "check",
+          loop: id,
+          maxIterations: node.maxIterations,
+          next: child,
+          exhausted,
+        })
+        return put(id, {
+          kind: "loop",
+          binding: id,
+          variable: name(node.variable),
+          assign: key,
+          next: check,
+        })
+      }
       case "break":
-      case "continue":
-        throw new Error("Loop compilation is not implemented")
+      case "continue": {
+        const target = targets.get(node.target)
+        if (!target) throw new Error(`${node.kind} cannot leave the innermost loop`)
+        const destination = node.kind === "continue" ? target.check : target.after
+        if (!destination)
+          throw new Error("Loop result must be consumed before leaving its enclosing loop")
+        return put(id, { kind: node.kind, loop: target.id, binding: id, next: destination })
+      }
     }
   }
 

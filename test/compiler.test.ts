@@ -5,7 +5,7 @@ import { review } from "../examples/review.ts"
 import { ask, loop, match, parallel, run, series, type Machine } from "xmachina"
 import { compile, successors } from "xmachina/compiler"
 
-test.fails("machine round-trips without code and every callback has exactly one reference", () => {
+test("machine round-trips without code and every callback has exactly one reference", () => {
   const { machine, bindings } = compile(review)
   assert.deepEqual(JSON.parse(JSON.stringify(machine)), machine)
   assert.deepEqual(
@@ -34,27 +34,8 @@ test.fails("machine round-trips without code and every callback has exactly one 
   )
 })
 
-const checks = series(s =>
-  s
-    .step(
-      "diff",
-      run(async () => "example diff"),
-    )
-    .step(
-      "checks",
-      parallel({
-        security: ask(ctx => `Audit this patch: ${ctx.diff}`),
-        tests: run(ctx => ({ passed: ctx.diff.length > 0 })),
-      }),
-    )
-    .step(
-      "revision",
-      ask(ctx => ctx.checks.security),
-    ),
-)
-
 test("parallel binds the joined object once under its step name", () => {
-  const { initial, states } = compile(checks).machine
+  const { initial, states } = compile(review).machine
   assert.equal(initial, "diff")
   const first = states[initial]
   assert.ok(first?.kind === "run")
@@ -70,7 +51,7 @@ test("parallel binds the joined object once under its step name", () => {
   assert.deepEqual(states[fork.join], { kind: "join", assign: "checks", next: "revision" })
 })
 
-test.fails("approval breaks to publish and rejection retries without rerunning the initializer", () => {
+test("approval breaks to publish and rejection retries without rerunning the initializer", () => {
   const { states } = compile(review).machine
   const revision = states.revision
   assert.ok(revision?.kind === "loop" && revision.variable === "draft")
@@ -142,6 +123,8 @@ test("match branches write plain results and compilation never runs callbacks", 
     assert.equal(child.assign, "route")
     assert.equal(child.next, "$return")
   }
+  const lazy = loop("seed", { initial: fail, maxIterations: 1 }, seed => seed.return(seed.break()))
+  assert.equal(compile(lazy).bindings.$result, fail)
 })
 
 test("nested return exports just its final value", () => {
@@ -168,7 +151,7 @@ test("nested return exports just its final value", () => {
   })
 })
 
-test("validate dynamic names and empty groups", () => {
+test("validate dynamic names, empty groups and iteration limits", () => {
   const atom = run(() => 1)
   assert.equal(compile(atom).machine.initial, "$result")
   assert.throws(() => compile(series(s => s.step("x.y", atom))), /Invalid name/)
@@ -178,4 +161,8 @@ test("validate dynamic names and empty groups", () => {
     /Duplicate state/,
   )
   assert.throws(() => compile(parallel({})), /Empty parallel/)
+  assert.throws(
+    () => compile(loop("try", { initial: () => 0, maxIterations: 0 }, t => t.return(t.break()))),
+    /maxIterations/,
+  )
 })
