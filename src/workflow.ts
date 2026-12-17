@@ -79,17 +79,18 @@ export function match<I, const V extends string, R extends Record<V, unknown>>(
 }
 
 export interface Series<I, O = {}, Escapes = never> extends Machine<I, O | Escapes> {
-  step<const K extends string, R>(
+  step<const K extends string>(
     key: Fresh<I & O, K>,
+  ): <R>(
     child: Machine<I & O, R>,
-  ): Series<I, O & Record<K, Exclude<R, Transfer>>, Escapes | Extract<R, Transfer>>
+  ) => Series<I, O & Record<K, Exclude<R, Transfer>>, Escapes | Extract<R, Transfer>>
   return<R>(result: Machine<I & O, R>): Machine<I, R | Escapes>
 }
 
 function build<I, O = {}, Escapes = never>(items: readonly Entry[]): Series<I, O, Escapes> {
   return {
     node: { kind: "series", entries: items },
-    step: (key, child) => build([...items, { key, child: child.node }]),
+    step: key => child => build([...items, { key, child: child.node }]),
     return: result => ({ node: { kind: "return", entries: items, result: result.node } }),
   }
 }

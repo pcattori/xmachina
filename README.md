@@ -29,13 +29,13 @@ Review the snapshot diff after running the demo.
 import { ask, parallel, run, series, type Machine } from "xmachina"
 
 const checks = series(s => s
-  .step("size", run(ctx => ctx.diff.length))
+  .step("size")(run(ctx => ctx.diff.length))
   .return(ask(ctx => `Summarize this ${ctx.size}-character patch: ${ctx.diff}`)),
 ) satisfies Machine<{ diff: string }>
 
 const workflow = series(s => s
-  .step("diff", run(async () => "example diff"))
-  .step("checks", parallel({
+  .step("diff")(run(async () => "example diff"))
+  .step("checks")(parallel({
     summary: checks,
     tests: run(ctx => ({ passed: ctx.diff.length > 0 })),
   }))
@@ -52,7 +52,7 @@ and infer the result. Inline machines inherit the surrounding context.
 - `run(fn)` contributes the awaited result. `ask(prompt)` contributes a string.
   Use `ask(schema, prompt)` with a JSON Schema-compatible Zod schema for a
   structured output and a schema on the agent state.
-- `series(s => ...)` runs the builder during construction. Each `.step(name, child)`
+- `series(s => ...)` runs the builder during construction. Each `.step(name)(child)`
   binds the child's output under a fresh key in a new sequence. With no explicit
   return, the sequence exports its new fields. `.return(machine)` ends construction
   of that sequence and exports only the selected machine's result.
@@ -71,7 +71,7 @@ const retry = loop("attempt", {
   initial: () => 1,
   maxIterations: 3,
 }, attempt => attempt
-  .step("ok", run(ctx => ctx.attempt >= 2))
+  .step("ok")(run(ctx => ctx.attempt >= 2))
   .return(match(ctx => (ctx.ok ? "done" : "retry"), {
     done: attempt.break(),
     retry: attempt.continue(ctx => ctx.attempt + 1),

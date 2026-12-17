@@ -4,12 +4,8 @@ type Outcome = "passed" | "flaky" | "revise" | "abort"
 
 export const nested = series(s =>
   s
-    .step(
-      "draft",
-      run(() => "first draft"),
-    )
-    .step(
-      "revision",
+    .step("draft")(run(() => "first draft"))
+    .step("revision")(
       loop(
         "current",
         {
@@ -18,8 +14,7 @@ export const nested = series(s =>
         },
         current =>
           current
-            .step(
-              "validation",
+            .step("validation")(
               loop(
                 "attempt",
                 {
@@ -28,8 +23,7 @@ export const nested = series(s =>
                 },
                 attempt =>
                   attempt
-                    .step(
-                      "status",
+                    .step("status")(
                       run((ctx): Outcome =>
                         ctx.current.length > ctx.attempt ? "passed" : "flaky",
                       ),
@@ -47,8 +41,5 @@ export const nested = series(s =>
             .return(current.break(ctx => ctx.current + ctx.validation.toFixed())),
       ),
     )
-    .step(
-      "report",
-      run(ctx => String(ctx.revision)),
-    ),
+    .step("report")(run(ctx => String(ctx.revision))),
 )

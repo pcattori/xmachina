@@ -89,27 +89,21 @@ test("each handle targets its defining loop even across another loop", () => {
 test("a jump cannot bypass a parallel join", () => {
   const invalid = loop("attempt", { initial: () => 0, maxIterations: 2 }, attempt =>
     attempt
-      .step("group", parallel({ a: attempt.continue(), b: run(() => 0) }))
+      .step("group")(parallel({ a: attempt.continue(), b: run(() => 0) }))
       .return(attempt.break()),
   )
   assert.throws(() => compile(invalid), /parallel boundary/)
 })
 
 test("reusing a named series gives each instance separate bindings and scope", () => {
-  const scan = series(s =>
-    s.step(
-      "length",
-      run(ctx => ctx.diff.length),
-    ),
-  ) satisfies Machine<{ diff: string }>
+  const scan = series(s => s.step("length")(run(ctx => ctx.diff.length))) satisfies Machine<{
+    diff: string
+  }>
   const flow = series(s =>
     s
-      .step(
-        "diff",
-        run(() => "patch"),
-      )
-      .step("a", scan)
-      .step("b", scan),
+      .step("diff")(run(() => "patch"))
+      .step("a")(scan)
+      .step("b")(scan),
   )
   const {
     machine: { states },
@@ -129,9 +123,8 @@ test("match branches write plain results and compilation never runs callbacks", 
   }
   const routed = series(s =>
     s
-      .step("diff", run(fail))
-      .step(
-        "route",
+      .step("diff")(run(fail))
+      .step("route")(
         match(
           (): "a" | "b" => {
             throw new Error("ran classifier")
@@ -154,14 +147,10 @@ test("match branches write plain results and compilation never runs callbacks", 
 
 test("nested return exports just its final value", () => {
   const workflow = series(s =>
-    s.step(
-      "part",
+    s.step("part")(
       series(child =>
         child
-          .step(
-            "local",
-            run(() => 1),
-          )
+          .step("local")(run(() => 1))
           .return(run(ctx => ctx.local.toFixed())),
       ),
     ),
@@ -179,10 +168,10 @@ test("nested return exports just its final value", () => {
 test("validate dynamic names, empty groups and iteration limits", () => {
   const atom = run(() => 1)
   assert.equal(compile(atom).machine.initial, "$result")
-  assert.throws(() => compile(series(s => s.step("x.y", atom))), /Invalid name/)
+  assert.throws(() => compile(series(s => s.step("x.y")(atom))), /Invalid name/)
   const dynamic: string = "tag"
   assert.throws(
-    () => compile(series(s => s.step("tag", atom).step(dynamic, atom))),
+    () => compile(series(s => s.step("tag")(atom).step(dynamic)(atom))),
     /Duplicate state/,
   )
   assert.throws(() => compile(parallel({})), /Empty parallel/)
