@@ -71,7 +71,7 @@ test("approval breaks to publish and rejection retries without rerunning the ini
   )
 })
 
-test.fails("each handle targets its defining loop even across another loop", () => {
+test("each handle targets its defining loop even across another loop", () => {
   const { states } = compile(nested).machine
   const inner = "revision.validation"
   const expected = [
@@ -86,7 +86,7 @@ test.fails("each handle targets its defining loop even across another loop", () 
   }
 })
 
-test.fails("a jump cannot bypass a parallel join", () => {
+test("a jump cannot bypass a parallel join", () => {
   const invalid = loop("attempt", { initial: () => 0, maxIterations: 2 }, attempt =>
     attempt
       .step("group", parallel({ a: attempt.continue(), b: run(() => 0) }))

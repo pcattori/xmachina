@@ -119,7 +119,7 @@ export function compile<I, O>(workflow: Machine<I, O>) {
         if (!node.entries.length) throw new Error("Empty parallel group")
         const join = put(id + ".$join", { kind: "join", assign: key, next: onward() })
         const branches = node.entries.map(({ key, child }) =>
-          emit(child, id + "." + name(key), key, join, targets),
+          emit(child, id + "." + name(key), key, join),
         )
         return put(id, { kind: "fork", branches, join })
       }
@@ -139,7 +139,7 @@ export function compile<I, O>(workflow: Machine<I, O>) {
         }
         const check = id + ".$check"
         const exhausted = put(id + ".$exhausted", { kind: "failed" })
-        const inner = new Map([[node.target, { id, check, after: next }]])
+        const inner = new Map(targets).set(node.target, { id, check, after: next })
         const child = sequence(node.body, id + ".", undefined, inner)
         // Continue goes through the budget check, bypassing the initializer.
         put(check, {
@@ -160,7 +160,10 @@ export function compile<I, O>(workflow: Machine<I, O>) {
       case "break":
       case "continue": {
         const target = targets.get(node.target)
-        if (!target) throw new Error(`${node.kind} cannot leave the innermost loop`)
+        if (!target)
+          throw new Error(
+            `${node.kind} cannot leave its lexical scope or cross a parallel boundary`,
+          )
         const destination = node.kind === "continue" ? target.check : target.after
         if (!destination)
           throw new Error("Loop result must be consumed before leaving its enclosing loop")
