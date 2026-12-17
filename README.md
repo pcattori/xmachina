@@ -2,6 +2,7 @@
 
 Compose typed agent workflows and compile them into serializable state machines.
 Start with [the review workflow](examples/review.ts) and its [compiled graph](examples/machine.json).
+The [nested loop example](examples/nested.ts) shows how an inner loop can restart an outer one.
 
 ## Development
 
@@ -88,7 +89,9 @@ limit takes the failure edge. The limit counts body entries.
 - `handle.continue(fn)` supplies the next iteration value, checked against the
   initial type. Omitting the function keeps the value.
 - Both methods construct machines. Use them as the result of a sequence or as
-  branches of a match.
+  branches of a match. A nested loop can use an outer handle to leave or restart
+  the outer loop. The compiler resolves handles by identity and rejects jumps
+  across parallel boundaries.
 
 ## Compilation
 

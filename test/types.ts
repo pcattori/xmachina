@@ -9,6 +9,7 @@ import {
   type InputOf,
   type OutputOf,
 } from "xmachina"
+import { nested } from "../examples/nested.ts"
 import { review } from "../examples/review.ts"
 
 type Equal<A, B> =
@@ -215,6 +216,7 @@ const simple = loop("count", settings, count =>
   ),
 )
 type Simple = Expect<Equal<OutputOf<typeof simple>, number>>
+type Outer = Expect<Equal<OutputOf<typeof nested>["revision"], string | boolean>>
 const inline = series(s =>
   s.step("diff", diff).return(
     series(s =>

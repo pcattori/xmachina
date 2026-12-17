@@ -2,6 +2,7 @@ import { test } from "vite-plus/test"
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { review } from "../examples/review.ts"
+import { nested } from "../examples/nested.ts"
 import { ask, loop, match, parallel, run, series, type Machine } from "xmachina"
 import { compile, successors } from "xmachina/compiler"
 
@@ -68,6 +69,30 @@ test("approval breaks to publish and rejection retries without rerunning the ini
     Object.keys(states).filter(id => successors(states[id]!).includes("publish")),
     [decision.cases.approved],
   )
+})
+
+test.fails("each handle targets its defining loop even across another loop", () => {
+  const { states } = compile(nested).machine
+  const inner = "revision.validation"
+  const expected = [
+    ["passed", "break", inner, "revision.$return"],
+    ["flaky", "continue", inner, inner + ".$check"],
+    ["revise", "continue", "revision", "revision.$check"],
+    ["abort", "break", "revision", "report"],
+  ]
+  for (const [label, kind, loop, next] of expected) {
+    const id = inner + ".$return." + label
+    assert.deepEqual(states[id], { kind, loop, next, binding: id })
+  }
+})
+
+test.fails("a jump cannot bypass a parallel join", () => {
+  const invalid = loop("attempt", { initial: () => 0, maxIterations: 2 }, attempt =>
+    attempt
+      .step("group", parallel({ a: attempt.continue(), b: run(() => 0) }))
+      .return(attempt.break()),
+  )
+  assert.throws(() => compile(invalid), /parallel boundary/)
 })
 
 test("reusing a named series gives each instance separate bindings and scope", () => {
