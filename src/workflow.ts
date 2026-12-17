@@ -8,7 +8,7 @@ export interface Machine<Input = unknown, Output = unknown> {
   readonly [signature]?: (input: Input) => Output
 }
 export type InputOf<M> = M extends Machine<infer I, infer _O> ? I : never
-export type OutputOf<M> = M extends Machine<infer _I, infer O> ? O : never
+export type OutputOf<M> = M extends Machine<infer _I, infer O> ? Exclude<O, Transfer> : never
 
 export type Binding = (ctx: never) => unknown
 type Entry = { key: string; child: Node }
@@ -18,6 +18,15 @@ export type Node =
   | { kind: "series" | "parallel"; entries: readonly Entry[] }
   | { kind: "return"; entries: readonly Entry[]; result: Node }
   | { kind: "match"; fn: Binding; cases: readonly Entry[] }
+  | {
+      kind: "loop"
+      target: symbol
+      variable: string
+      fn: Binding
+      maxIterations: number
+      body: Node
+    }
+  | { kind: "break" | "continue"; target: symbol; fn: Binding }
 
 export function run<I, R>(fn: (ctx: Readonly<I>) => R): Machine<I, Awaited<R>> {
   return { node: { kind: "run", fn } }
@@ -49,6 +58,14 @@ export function parallel<I, O extends Record<string, unknown>>(children: {
 type Keys<T> = T extends unknown ? keyof T : never
 type Fresh<C, K extends string> = K & (K extends Keys<C> ? never : unknown)
 
+// Carry non-local jumps separately from the ordinary values visible in context.
+// A loop consumes only the jumps addressed to its own variable.
+declare const transfer: unique symbol
+type Jump<K, Kind, V> = { readonly [transfer]: { target: K; kind: Kind; value: V } }
+type Transfer = Jump<string, "break" | "continue", unknown>
+type LoopResult<K, R> =
+  R extends Jump<K, "break", infer V> ? V : R extends Jump<K, "continue", unknown> ? never : R
+
 export function match<I, const V extends string, R extends Record<V, unknown>>(
   select: (ctx: Readonly<I>) => V,
   cases: { [P in keyof R | V]: Machine<NoInfer<I>, R[P]> },
@@ -61,15 +78,15 @@ export function match<I, const V extends string, R extends Record<V, unknown>>(
   return { node: { kind: "match", fn: select, cases: entries(cases) } }
 }
 
-export interface Series<I, O = {}> extends Machine<I, O> {
+export interface Series<I, O = {}, Escapes = never> extends Machine<I, O | Escapes> {
   step<const K extends string, R>(
     key: Fresh<I & O, K>,
     child: Machine<I & O, R>,
-  ): Series<I, O & Record<K, R>>
-  return<R>(result: Machine<I & O, R>): Machine<I, R>
+  ): Series<I, O & Record<K, Exclude<R, Transfer>>, Escapes | Extract<R, Transfer>>
+  return<R>(result: Machine<I & O, R>): Machine<I, R | Escapes>
 }
 
-function build<I, O = {}>(items: readonly Entry[]): Series<I, O> {
+function build<I, O = {}, Escapes = never>(items: readonly Entry[]): Series<I, O, Escapes> {
   return {
     node: { kind: "series", entries: items },
     step: (key, child) => build([...items, { key, child: child.node }]),
@@ -79,4 +96,37 @@ function build<I, O = {}>(items: readonly Entry[]): Series<I, O> {
 
 export function series<I, O>(body: (s: Series<I>) => Machine<I, O>): Machine<I, O> {
   return body(build<I>([]))
+}
+
+interface Loop<I, K extends string, S> extends Series<I & Record<K, S>> {
+  break(): Machine<unknown, Jump<K, "break", S>>
+  break<C, V>(value: (ctx: Readonly<C>) => V): Machine<C, Jump<K, "break", V>>
+  continue<C>(value?: (ctx: Readonly<C>) => S): Machine<C, Jump<K, "continue", S>>
+}
+
+export function loop<I, const K extends string, S, R extends Transfer>(
+  variable: Fresh<I, K>,
+  options: { initial: (ctx: Readonly<I>) => S; maxIterations: number },
+  body: (handle: Loop<I, K, NoInfer<S>>) => Machine<I & Record<K, NoInfer<S>>, R>,
+): Machine<I, LoopResult<K, R>> {
+  const target = Symbol(variable)
+  const current = (ctx: Record<K, S>) => ctx[variable]
+  function jump(kind: "break" | "continue", fn: Binding = current) {
+    return { node: { kind, target, fn } }
+  }
+  const handle = {
+    ...build<I & Record<K, S>>([]),
+    break: (fn?: Binding) => jump("break", fn),
+    continue: (fn?: Binding) => jump("continue", fn),
+  } as Loop<I, K, S>
+  return {
+    node: {
+      kind: "loop",
+      variable,
+      target,
+      fn: options.initial,
+      maxIterations: options.maxIterations,
+      body: body(handle).node,
+    },
+  }
 }

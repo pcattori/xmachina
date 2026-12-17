@@ -1,5 +1,6 @@
 export {
   ask,
+  loop,
   match,
   parallel,
   run,

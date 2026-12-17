@@ -1,7 +1,38 @@
 import { test } from "vite-plus/test"
 import assert from "node:assert/strict"
-import { ask, match, parallel, run, series, type Machine } from "xmachina"
-import { compile } from "xmachina/compiler"
+import { readFileSync } from "node:fs"
+import { review } from "../examples/review.ts"
+import { ask, loop, match, parallel, run, series, type Machine } from "xmachina"
+import { compile, successors } from "xmachina/compiler"
+
+test.fails("machine round-trips without code and every callback has exactly one reference", () => {
+  const { machine, bindings } = compile(review)
+  assert.deepEqual(JSON.parse(JSON.stringify(machine)), machine)
+  assert.deepEqual(
+    machine,
+    JSON.parse(readFileSync(new URL("../examples/machine.json", import.meta.url), "utf8")),
+  )
+  const refs: string[] = []
+  for (const [id, state] of Object.entries(machine.states)) {
+    if ("binding" in state) {
+      assert.equal(state.binding, id)
+      assert.equal(typeof bindings[id], "function")
+      refs.push(id)
+    }
+    for (const target of successors(state)) assert.ok(machine.states[target], target)
+  }
+  assert.deepEqual(refs.sort(), Object.keys(bindings).sort())
+  assert.deepEqual(
+    Object.keys(machine.states)
+      .filter(id => machine.states[id]?.kind === "ask")
+      .sort(),
+    ["checks.security", "revision.$return.rejected.patch", "revision.review"],
+  )
+  assert.match(
+    JSON.stringify(machine.states["revision.review"]),
+    /"enum":\["approved","rejected"\]/,
+  )
+})
 
 const checks = series(s =>
   s
@@ -37,6 +68,25 @@ test("parallel binds the joined object once under its step name", () => {
     assert.equal(child.next, fork.join)
   }
   assert.deepEqual(states[fork.join], { kind: "join", assign: "checks", next: "revision" })
+})
+
+test.fails("approval breaks to publish and rejection retries without rerunning the initializer", () => {
+  const { states } = compile(review).machine
+  const revision = states.revision
+  assert.ok(revision?.kind === "loop" && revision.variable === "draft")
+  const check = states[revision.next]
+  assert.ok(check?.kind === "check" && check.maxIterations === 3)
+  assert.equal(states[check.exhausted]?.kind, "failed")
+  const decision = states["revision.$return"]
+  assert.ok(decision?.kind === "match")
+  const approved = states[decision.cases.approved!]
+  const retry = states["revision.$return.rejected.$return"]
+  assert.ok(approved?.kind === "break" && approved.next === "publish")
+  assert.ok(retry?.kind === "continue" && retry.next === revision.next)
+  assert.deepEqual(
+    Object.keys(states).filter(id => successors(states[id]!).includes("publish")),
+    [decision.cases.approved],
+  )
 })
 
 test("reusing a named series gives each instance separate bindings and scope", () => {

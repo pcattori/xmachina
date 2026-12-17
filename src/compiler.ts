@@ -9,7 +9,22 @@ export type State =
   | { kind: "fork"; branches: string[]; join: string }
   | { kind: "join" | "collect"; assign: string; next: string }
   | { kind: "scope"; next: string }
-  | { kind: "done" }
+  | {
+      kind: "loop"
+      assign: string
+      variable: string
+      binding: string
+      next: string
+    }
+  | {
+      kind: "check"
+      loop: string
+      maxIterations: number
+      next: string
+      exhausted: string
+    }
+  | { kind: "break" | "continue"; loop: string; binding: string; next: string }
+  | { kind: "failed" | "done" }
 
 export interface CompiledMachine {
   version: 3
@@ -23,7 +38,10 @@ export function successors(state: State): string[] {
       return Object.values(state.cases)
     case "fork":
       return state.branches
+    case "check":
+      return [state.next, state.exhausted]
     case "done":
+    case "failed":
       return []
     default:
       return [state.next]
@@ -37,7 +55,11 @@ function name(key: string) {
   return key
 }
 
+type Targets = ReadonlyMap<symbol, { id: string; check: string; after?: string }>
+
 // The path identifies a state globally. The assignment is local to a context.
+// Compile backwards from the desired continuation. A path without one must
+// transfer control to the enclosing loop.
 export function compile<I, O>(workflow: Machine<I, O>) {
   const states: Record<string, State> = Object.create(null)
   const bindings: Record<string, Binding> = Object.create(null)
@@ -47,42 +69,55 @@ export function compile<I, O>(workflow: Machine<I, O>) {
     return id
   }
 
-  function sequence(node: Node, prefix: string, next: string) {
+  function sequence(node: Node, prefix: string, next?: string, targets: Targets = new Map()) {
     if (node.kind !== "series" && node.kind !== "return") {
-      return emit(node, prefix + "$result", "$result", next)
+      return emit(node, prefix + "$result", "$result", next, targets)
     }
     let target =
-      node.kind === "return" ? emit(node.result, prefix + "$return", "$result", next) : next
+      node.kind === "return"
+        ? emit(node.result, prefix + "$return", "$result", next, targets)
+        : next
     for (const { key, child } of [...node.entries].reverse()) {
-      target = emit(child, prefix + name(key), key, target)
+      target = emit(child, prefix + name(key), key, target, targets)
     }
+    if (!target) throw new Error("Empty loop body")
     return target
   }
 
-  function emit(node: Node, id: string, key: string, next: string): string {
+  function emit(
+    node: Node,
+    id: string,
+    key: string,
+    next?: string,
+    targets: Targets = new Map(),
+  ): string {
+    function onward() {
+      if (!next) throw new Error(`Loop path at ${id} must end with break or continue`)
+      return next
+    }
     if ("fn" in node) bindings[id] = node.fn
     switch (node.kind) {
       case "run":
-        return put(id, { kind: "run", assign: key, binding: id, next })
+        return put(id, { kind: "run", assign: key, binding: id, next: onward() })
       case "ask":
         return put(id, {
           kind: "ask",
           assign: key,
           binding: id,
           output: node.schema ? z.toJSONSchema(node.schema) : { type: "string" },
-          next,
+          next: onward(),
         })
       case "series":
       case "return": {
         const collect =
           node.kind === "series"
-            ? put(id + ".$collect", { kind: "collect", assign: key, next })
-            : put(id + ".$yield", { kind: "return", assign: key, next })
-        return put(id, { kind: "scope", next: sequence(node, id + ".", collect) })
+            ? put(id + ".$collect", { kind: "collect", assign: key, next: onward() })
+            : next && put(id + ".$yield", { kind: "return", assign: key, next })
+        return put(id, { kind: "scope", next: sequence(node, id + ".", collect, targets) })
       }
       case "parallel": {
         if (!node.entries.length) throw new Error("Empty parallel group")
-        const join = put(id + ".$join", { kind: "join", assign: key, next })
+        const join = put(id + ".$join", { kind: "join", assign: key, next: onward() })
         const branches = node.entries.map(({ key, child }) =>
           emit(child, id + "." + name(key), key, join),
         )
@@ -93,11 +128,15 @@ export function compile<I, O>(workflow: Machine<I, O>) {
         const cases = Object.fromEntries(
           node.cases.map(({ key: label, child }) => [
             label,
-            emit(child, id + "." + name(label), key, next),
+            emit(child, id + "." + name(label), key, next, targets),
           ]),
         )
         return put(id, { kind: "match", binding: id, cases })
       }
+      case "loop":
+      case "break":
+      case "continue":
+        throw new Error("Loop compilation is not implemented")
     }
   }
 

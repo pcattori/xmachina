@@ -12,6 +12,7 @@ export default defineConfig({
   fmt: {
     semi: false,
     arrowParens: "avoid",
+    ignorePatterns: ["examples/machine.json"],
     overrides: [{ files: ["README.md"], options: { embeddedLanguageFormatting: "off" } }],
   },
   lint: {
@@ -25,6 +26,7 @@ export default defineConfig({
       typecheck: { command: "vp check --no-fmt --no-lint", cache: false },
       check: { command: "vp check", cache: false },
       test: { command: "vp test run", dependsOn: ["typecheck", "build"], cache: false },
+      demo: { command: "node examples/compile.ts", dependsOn: ["build"], cache: false },
       pack: { command: "pnpm pack", dependsOn: ["build"], cache: false },
     },
   },

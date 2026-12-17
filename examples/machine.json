@@ -1,0 +1,126 @@
+{
+  "version": 3,
+  "initial": "diff",
+  "states": {
+    "diff": {
+      "kind": "run",
+      "assign": "diff",
+      "binding": "diff",
+      "next": "checks"
+    },
+    "checks": {
+      "kind": "fork",
+      "branches": [
+        "checks.security",
+        "checks.tests"
+      ],
+      "join": "checks.$join"
+    },
+    "checks.security": {
+      "kind": "ask",
+      "assign": "security",
+      "binding": "checks.security",
+      "output": {
+        "type": "string"
+      },
+      "next": "checks.$join"
+    },
+    "checks.tests": {
+      "kind": "run",
+      "assign": "tests",
+      "binding": "checks.tests",
+      "next": "checks.$join"
+    },
+    "checks.$join": {
+      "kind": "join",
+      "assign": "checks",
+      "next": "revision"
+    },
+    "revision": {
+      "kind": "loop",
+      "binding": "revision",
+      "variable": "draft",
+      "assign": "revision",
+      "next": "revision.$check"
+    },
+    "revision.$check": {
+      "kind": "check",
+      "loop": "revision",
+      "maxIterations": 3,
+      "next": "revision.review",
+      "exhausted": "revision.$exhausted"
+    },
+    "revision.review": {
+      "kind": "ask",
+      "assign": "review",
+      "binding": "revision.review",
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "verdict": {
+            "type": "string",
+            "enum": [
+              "approved",
+              "rejected"
+            ]
+          },
+          "notes": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "verdict",
+          "notes"
+        ],
+        "additionalProperties": false
+      },
+      "next": "revision.$return"
+    },
+    "revision.$exhausted": {
+      "kind": "failed"
+    },
+    "revision.$return": {
+      "kind": "match",
+      "binding": "revision.$return",
+      "cases": {
+        "approved": "revision.$return.approved",
+        "rejected": "revision.$return.rejected"
+      }
+    },
+    "revision.$return.approved": {
+      "kind": "break",
+      "loop": "revision",
+      "binding": "revision.$return.approved",
+      "next": "publish"
+    },
+    "revision.$return.rejected": {
+      "kind": "scope",
+      "next": "revision.$return.rejected.patch"
+    },
+    "publish": {
+      "kind": "run",
+      "assign": "publish",
+      "binding": "publish",
+      "next": "$done"
+    },
+    "revision.$return.rejected.patch": {
+      "kind": "ask",
+      "assign": "patch",
+      "binding": "revision.$return.rejected.patch",
+      "output": {
+        "type": "string"
+      },
+      "next": "revision.$return.rejected.$return"
+    },
+    "$done": {
+      "kind": "done"
+    },
+    "revision.$return.rejected.$return": {
+      "kind": "continue",
+      "loop": "revision",
+      "binding": "revision.$return.rejected.$return",
+      "next": "revision.$check"
+    }
+  }
+}

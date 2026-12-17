@@ -1,6 +1,7 @@
 import {
   ask,
   match,
+  loop,
   parallel,
   run,
   series,
@@ -8,11 +9,24 @@ import {
   type InputOf,
   type OutputOf,
 } from "xmachina"
+import { review } from "../examples/review.ts"
 
 type Equal<A, B> =
   (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false
 type Expect<T extends true> = T
 type View<T> = { [K in keyof T]: T[K] }
+
+type ReviewCheck = Expect<
+  Equal<
+    View<OutputOf<typeof review>>,
+    {
+      diff: string
+      checks: { security: string; tests: { passed: boolean } }
+      revision: { patch: string; notes: string }
+      publish: string
+    }
+  >
+>
 
 const diff = run(async () => "patch")
 type NoRequirements = Expect<Equal<InputOf<typeof diff>, unknown>>
@@ -120,6 +134,17 @@ series(s =>
     ),
 )
 series(s =>
+  s.step("result", review).step(
+    "report",
+    run(ctx => {
+      // @ts-expect-error security is nested in checks
+      void ctx.result.security
+      // @ts-expect-error revision.patch stays private to revision
+      void ctx.result.patch
+    }),
+  ),
+)
+series(s =>
   s
     .step("diff", diff)
     .step(
@@ -169,6 +194,27 @@ match(decide, { yes: diff, no: diff, typo: diff })
 // @ts-expect-error unbounded decision
 match((): string => "yes", { yes: diff })
 
+const settings = { initial: () => 0, maxIterations: 3 }
+// @ts-expect-error cannot fall through
+loop("count", settings, count => count.step("result", diff))
+loop("count", settings, count =>
+  count.return(
+    match(decide, {
+      yes: count.break(),
+      // @ts-expect-error wrong iteration type
+      no: count.continue(() => "bad"),
+    }),
+  ),
+)
+const simple = loop("count", settings, count =>
+  count.return(
+    match(decide, {
+      yes: count.break(),
+      no: count.continue(),
+    }),
+  ),
+)
+type Simple = Expect<Equal<OutputOf<typeof simple>, number>>
 const inline = series(s =>
   s.step("diff", diff).return(
     series(s =>
